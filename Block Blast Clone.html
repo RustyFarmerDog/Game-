@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<!-- saved from url=(0089)file:///Users/skemper31/Library/CloudStorage/OneDrive-KnoxGrammarSchool/Desktop/game.html -->
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=windows-1252">
+<title>Block Blast Clone</title>
+
+<style>
+body{
+    font-family:Arial,sans-serif;
+    text-align:center;
+}
+
+canvas{
+    border:2px solid black;
+}
+</style>
+</head>
+<body>
+
+<h2>Score: <span id="score">0</span></h2>
+<h2>High Score: <span id="highscore">530</span></h2>
+
+<canvas id="game" width="700" height="750"></canvas>
+
+<script>
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const GRID = 8;
+const CELL = 60;
+const BOARD_X = 100;
+const BOARD_Y = 60;
+
+let score = 0;
+let popupText = "";
+let popupFrames = 0;
+let highScore =
+Number(localStorage.getItem("highscore")) || 0;
+
+let gameOver = false;
+
+document.getElementById("highscore").textContent =
+highScore;
+
+let board = [];
+
+for(let r=0;r<GRID;r++){
+    board[r]=[];
+
+    for(let c=0;c<GRID;c++){
+        board[r][c]=0;
+    }
+}
+
+const PIECES = [
+
+{shape:[[1]],weight:1},
+
+{shape:[[1,1]],weight:12},
+{shape:[[1],[1]],weight:12},
+
+{shape:[[1,1,1]],weight:10},
+{shape:[[1],[1],[1]],weight:10},
+
+{shape:[[1,1,1,1]],weight:8},
+{shape:[[1],[1],[1],[1]],weight:8},
+
+{shape:[[1,1,1,1,1]],weight:4},
+{shape:[[1],[1],[1],[1],[1]],weight:4},
+
+{shape:[[1,1],[1,1]],weight:10},
+
+{shape:[[1,1],[1,0]],weight:8},
+{shape:[[1,1],[0,1]],weight:8},
+{shape:[[1,0],[1,1]],weight:8},
+{shape:[[0,1],[1,1]],weight:8},
+
+{shape:[[1,1,1],[0,1,0]],weight:6},
+
+{shape:[[0,1],[1,1],[0,1]],weight:6},
+
+{shape:[[1,0],[1,0],[1,1]],weight:6},
+
+{shape:[[0,1],[0,1],[1,1]],weight:6},
+
+{shape:[[1,1,1],[1,0,0]],weight:6},
+
+{shape:[[1,1,1],[0,0,1]],weight:6},
+
+{shape:[[1,1,1],[1,1,1]],weight:3},
+
+{shape:[
+[1,1,1],
+[1,1,1],
+[1,1,1]
+],weight:2}
+
+];
+
+function randomPiece(){
+
+    let total = 0;
+
+    for(const p of PIECES){
+        total += p.weight;
+    }
+
+    let roll = Math.random()*total;
+
+    for(const p of PIECES){
+
+        roll -= p.weight;
+
+        if(roll <= 0){
+            return JSON.parse(
+            JSON.stringify(p.shape)
+            );
+        }
+    }
+
+    return [[1]];
+}
+
+let tray = [
+randomPiece(),
+randomPiece(),
+randomPiece()
+];
+
+let selectedPiece = -1;
+
+let hoverRow = -1;
+let hoverCol = -1;
+
+function drawBoard(){
+
+    for(let r=0;r<GRID;r++){
+
+        for(let c=0;c<GRID;c++){
+
+            ctx.fillStyle =
+            board[r][c]
+            ? "#4fc3f7"
+            : "#dddddd";
+
+            ctx.fillRect(
+            BOARD_X + c*CELL,
+            BOARD_Y + r*CELL,
+            CELL-2,
+            CELL-2
+            );
+        }
+    }
+}
+
+function drawTray(){
+
+    ctx.fillStyle="black";
+    ctx.font="24px Arial";
+
+    ctx.fillText(
+    "Pieces",
+    290,
+    580
+    );
+
+    for(let i=0;i<3;i++){
+
+        const piece = tray[i];
+
+        if(!piece) continue;
+
+        const startX =
+        80 + i*200;
+
+        const startY = 620;
+
+        if(i===selectedPiece){
+
+            ctx.strokeStyle="red";
+            ctx.lineWidth=3;
+
+            ctx.strokeRect(
+            startX-10,
+            startY-10,
+            130,
+            90
+            );
+        }
+
+        for(let r=0;r<piece.length;r++){
+
+            for(let c=0;c<piece[r].length;c++){
+
+                if(piece[r][c]){
+
+                    ctx.fillStyle =
+                    "#4fc3f7";
+
+                    ctx.fillRect(
+                    startX+c*30,
+                    startY+r*30,
+                    28,
+                    28
+                    );
+                }
+            }
+        }
+    }
+}
+
+function draw(){
+
+    ctx.clearRect(
+    0,
+    0,
+    canvas.width,
+    canvas.height
+    );
+
+    drawBoard();
+    drawTray();
+if(
+selectedPiece !== -1 &&
+hoverRow >= 0 &&
+hoverRow < GRID &&
+hoverCol >= 0 &&
+hoverCol < GRID
+){
+
+    const piece =
+    tray[selectedPiece];
+
+    const valid =
+    canPlace(
+    piece,
+    hoverRow,
+    hoverCol
+    );
+
+    ctx.globalAlpha = 0.5;
+
+    ctx.fillStyle =
+    valid
+    ? "lime"
+    : "red";
+
+    for(
+    let r=0;
+    r<piece.length;
+    r++
+    ){
+
+        for(
+        let c=0;
+        c<piece[r].length;
+        c++
+        ){
+
+            if(piece[r][c]){
+
+                ctx.fillRect(
+                BOARD_X +
+                (hoverCol+c)*CELL,
+
+                BOARD_Y +
+                (hoverRow+r)*CELL,
+
+                CELL-2,
+                CELL-2
+                );
+            }
+        }
+    }
+
+    ctx.globalAlpha = 1;
+}
+if(popupFrames > 0){
+
+    ctx.fillStyle = "orange";
+    ctx.font = "bold 40px Arial";
+
+    ctx.fillText(
+        popupText,
+        250,
+        40
+    );
+
+    popupFrames--;
+
+    requestAnimationFrame(draw);
+}
+}  // closes draw()
+
+function canPlace(piece,row,col){
+    for(let r=0;r<piece.length;r++){
+
+        for(let c=0;c<piece[r].length;c++){
+
+            if(!piece[r][c]) continue;
+
+            let br = row+r;
+            let bc = col+c;
+
+            if(
+            br<0 ||
+            br>=GRID ||
+            bc<0 ||
+            bc>=GRID
+            ){
+                return false;
+            }
+
+            if(board[br][bc]){
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+function placePiece(piece,row,col){
+
+    for(let r=0;r<piece.length;r++){
+
+        for(let c=0;c<piece[r].length;c++){
+
+            if(piece[r][c]){
+
+    board[row+r][col+c]=1;
+
+    score++;
+
+
+            }
+        }
+    }
+document.getElementById(
+    "score"
+).textContent = score;
+}
+document.getElementById(
+    "score"
+).textContent = score;
+function clearLines(){
+    
+let lines = 0;
+
+    for(let r=0;r<GRID;r++){
+
+        let full = true;
+
+        for(let c=0;c<GRID;c++){
+
+            if(board[r][c]===0){
+                full = false;
+                break;
+            }
+        }
+
+        if(full){
+
+            lines++;
+
+            for(let c=0;c<GRID;c++){
+                board[r][c]=0;
+            }
+        }
+    }
+
+    for(let c=0;c<GRID;c++){
+
+        let full = true;
+
+        for(let r=0;r<GRID;r++){
+
+            if(board[r][c]===0){
+                full = false;
+                break;
+            }
+        }
+
+        if(full){
+
+            lines++;
+
+            for(let r=0;r<GRID;r++){
+                board[r][c]=0;
+            }
+        }
+    }
+
+    if(lines>0){
+if(lines === 1){
+    popupText = "Good!";
+}
+else if(lines === 2){
+    popupText = "Great!";
+}
+else if(lines === 3){
+    popupText = "Amazing!";
+}
+
+popupFrames = 60;
+
+        score += lines*10;
+
+        document.getElementById(
+        "score"
+        ).textContent = score;
+
+        if(score > highScore){
+
+            highScore = score;
+
+            localStorage.setItem(
+            "highscore",
+            highScore
+            );
+
+            document.getElementById(
+            "highscore"
+            ).textContent = 
+            highScore;
+        }
+    }
+}
+
+
+
+function hasMoves(){
+
+    for(const piece of tray){
+
+        if(!piece) continue;
+
+        for(let row=0; row<GRID; row++){
+
+            for(let col=0; col<GRID; col++){
+
+                if(canPlace(piece,row,col)){
+                    return true;
+                }
+            }
+        }
+    }
+
+    return false;
+}
+
+canvas.addEventListener(
+    "click",
+    function(e){
+
+    const rect =
+    canvas.getBoundingClientRect();
+
+    const x =
+    e.clientX - rect.left;
+
+    const y =
+    e.clientY - rect.top;
+
+    for(let i=0;i<3;i++){
+
+        const boxX =
+        80 + i*200;
+
+        const boxY = 620;
+
+        if(
+        x>=boxX-10 &&
+        x<=boxX+130 &&
+        y>=boxY-10 &&
+        y<=boxY+90
+        ){
+
+            if(tray[i]){
+
+                selectedPiece=i;
+
+                draw();
+                return;
+            }
+        }
+    }
+
+    if(selectedPiece===-1){
+        return;
+    }
+
+    const row =
+    Math.floor(
+    (y-BOARD_Y)/CELL
+    );
+
+    const col =
+    Math.floor(
+    (x-BOARD_X)/CELL
+    );
+
+    if(
+    row<0 ||
+    row>=GRID ||
+    col<0 ||
+    col>=GRID
+    ){
+        return;
+    }
+
+    const piece =
+    tray[selectedPiece];
+
+    if(
+    canPlace(
+    piece,
+    row,
+    col
+    )
+    ){
+
+        placePiece(
+        piece,
+        row,
+        col
+        );
+
+        tray[selectedPiece]=null;
+        selectedPiece=-1;
+
+        clearLines();
+
+        if(
+        tray.every(
+        p => p===null
+        )
+        ){
+
+            tray = [
+            randomPiece(),
+            randomPiece(),
+            randomPiece()
+            ];
+        }
+
+        draw();
+}
+});
+
+draw();
+
+canvas.addEventListener(
+"mousemove",
+function(e){
+
+    const rect =
+    canvas.getBoundingClientRect();
+
+    const x =
+    e.clientX - rect.left;
+
+    const y =
+    e.clientY - rect.top;
+
+    hoverRow =
+    Math.floor(
+    (y - BOARD_Y) / CELL
+    );
+
+    hoverCol =
+    Math.floor(
+    (x - BOARD_X) / CELL
+    );
+
+    draw();
+}
+);
+
+draw();
+
+</script>
+
+
+</body></html>
